@@ -379,7 +379,9 @@ function updateTopHud() {
   }
 
   const w = WEAPONS[state.weaponId] || WEAPONS.pointer;
-  weaponBadge.textContent = `道具｜${w.name}`;
+  weaponBadge.textContent = w.tier > 0
+    ? `武器 Lv.${w.tier}｜${w.name}（攻 ${w.damage}）`
+    : `道具｜${w.name}（攻 ${w.damage}）`;
 
   const clampedBp = Math.min(100, Math.round(state.bp));
   const stackCount = classroom.paperStacks.length;

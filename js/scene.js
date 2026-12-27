@@ -198,6 +198,7 @@ export class ClassroomScene {
     }
     this.destructibles = this.arenaDestructibles[target] || [];
     this.resetFurniture();
+    this._applyDeskTheme(target);
 
     // Arena-tailored default sky/lighting
     if (target === 'teachersOffice') {
@@ -440,27 +441,256 @@ export class ClassroomScene {
     });
   }
 
+  _createClipboardPaperTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 384;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#fffdf5';
+    ctx.fillRect(0, 0, 512, 384);
+
+    // Header band
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(20, 22, 472, 52);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 28px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('校 門 放 學 當 值 紀 錄 表', 256, 58);
+
+    // Ruled form lines
+    ctx.strokeStyle = 'rgba(59, 130, 246, 0.25)';
+    ctx.lineWidth = 2;
+    for (let y = 104; y <= 346; y += 34) {
+      ctx.beginPath();
+      ctx.moveTo(28, y);
+      ctx.lineTo(484, y);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = 'bold 17px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('值勤教師：班導師', 34, 98);
+    ctx.textAlign = 'right';
+    ctx.fillText('地點：校門家長接送區', 478, 98);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _applyDeskTheme(arenaId) {
+    if (!this.deskThemes || !this.deskSurfaceGroup) return;
+    const themeKey = this.deskThemes[arenaId] ? arenaId : 'classroom';
+    for (const [k, grp] of Object.entries(this.deskThemes)) {
+      grp.visible = k === themeKey;
+    }
+    if (this.deskToolMeshes) {
+      for (const [k, grp] of Object.entries(this.deskToolMeshes)) {
+        grp.visible = k === themeKey;
+      }
+    }
+
+    if (themeKey === 'schoolGate') {
+      // Outdoor school gate: NO desk on the ground — tilted handheld duty clipboard!
+      this.deskSurfaceGroup.position.set(0, 1.24, -0.36);
+      this.deskSurfaceGroup.rotation.set(-0.34, 0, 0);
+      if (this.paperStackGroup) {
+        this.paperStackGroup.scale.set(0.92, 0.55, 0.65);
+        this.paperStackGroup.position.set(0, 0.01, 0.22);
+      }
+    } else {
+      // Indoor arenas: flat tabletop (Classroom Podium / Office Desk / Principal Tea Table)
+      this.deskSurfaceGroup.position.set(0, 1.17, 0.06);
+      this.deskSurfaceGroup.rotation.set(0, 0, 0);
+      if (this.paperStackGroup) {
+        this.paperStackGroup.scale.set(1, 1, 1);
+        this.paperStackGroup.position.set(0, 0, 0);
+      }
+    }
+  }
+
   _buildTeacherPodium(parentGroup) {
     this.podiumGroup = new THREE.Group();
     this.podiumGroup.position.set(0, 0.24, this.podiumZ);
 
+    // Interactive surface pivot (flat on tables indoors, tilted handheld clipboard at schoolGate!)
+    this.deskSurfaceGroup = new THREE.Group();
+    this.deskSurfaceGroup.position.set(0, 1.17, 0.06);
+    this.podiumGroup.add(this.deskSurfaceGroup);
+
+    this.deskThemes = {};
+
+    // ----- Theme 1: Classroom Wooden Podium -----
+    const classroomDesk = new THREE.Group();
     const woodDark = new THREE.MeshStandardMaterial({ color: 0x6b3f1d, roughness: 0.62 });
     const woodTop = new THREE.MeshStandardMaterial({ color: 0x8f592c, roughness: 0.55 });
-
     const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.05, 1.15), woodDark);
     base.position.y = 0.525;
     base.castShadow = true;
     base.receiveShadow = true;
-
     const top = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.14, 1.32), woodTop);
     top.position.y = 1.1;
     top.castShadow = true;
     top.receiveShadow = true;
-
     const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.07, 0.17, 10), new THREE.MeshStandardMaterial({ color: 0xf4f4f4 }));
     mug.position.set(-1.24, 1.26, -0.4);
-    this.podiumGroup.add(base, top, mug);
+    const chalkWhite = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.14, 6), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    chalkWhite.rotation.z = Math.PI / 2;
+    chalkWhite.position.set(1.12, 1.185, -0.42);
+    const chalkYellow = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.14, 6), new THREE.MeshStandardMaterial({ color: 0xfef08a }));
+    chalkYellow.rotation.z = Math.PI / 2;
+    chalkYellow.rotation.y = 0.25;
+    chalkYellow.position.set(1.06, 1.185, -0.35);
+    classroomDesk.add(base, top, mug, chalkWhite, chalkYellow);
+    this.podiumGroup.add(classroomDesk);
+    this.deskThemes.classroom = classroomDesk;
 
+    // ----- Theme 2: Teachers' Office Modern Cubicle Desk -----
+    const officeDesk = new THREE.Group();
+    const offTopMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 });
+    const offSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.4 });
+    const offPanelMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.8 });
+    const offTop = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.12, 1.38), offTopMat);
+    offTop.position.y = 1.11;
+    offTop.castShadow = true;
+    offTop.receiveShadow = true;
+    const offBackPanel = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.96, 0.08), offSteelMat);
+    offBackPanel.position.set(0, 0.56, 0.54);
+    for (const lx of [-1.32, 1.32]) {
+      const sideLeg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.05, 1.22), offSteelMat);
+      sideLeg.position.set(lx, 0.525, 0);
+      sideLeg.castShadow = true;
+      officeDesk.add(sideLeg);
+      // Low blue cubicle partition wings on left/right sides (leaves center open to see visitor!)
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 1.38), offPanelMat);
+      wing.position.set(lx * 1.11, 1.3, 0);
+      officeDesk.add(wing);
+    }
+    // Mini Office Monitor on back-right corner (clear of paperwork stacks!)
+    const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.16), offSteelMat);
+    monStand.position.set(-1.26, 1.23, 0.48);
+    const monBody = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.36, 0.05), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    monBody.position.set(-1.26, 1.44, 0.5);
+    monBody.rotation.y = 0.45;
+    const monScreen = new THREE.Mesh(
+      new THREE.BoxGeometry(0.48, 0.3, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.45 })
+    );
+    monScreen.position.set(-1.24, 1.44, 0.47);
+    monScreen.rotation.y = 0.45;
+    // Iced Americano coffee cup with straw on front-left corner
+    const iceCup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.075, 0.058, 0.21, 10),
+      new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.2 })
+    );
+    iceCup.position.set(1.26, 1.27, -0.38);
+    const iceLid = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.025, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    iceLid.position.set(1.26, 1.38, -0.38);
+    const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 6), new THREE.MeshStandardMaterial({ color: 0x22c55e }));
+    straw.position.set(1.26, 1.44, -0.38);
+    straw.rotation.z = 0.18;
+    const stickyNote = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.015, 0.18), new THREE.MeshStandardMaterial({ color: 0xfef08a }));
+    stickyNote.position.set(1.18, 1.18, -0.12);
+    stickyNote.rotation.y = 0.18;
+    officeDesk.add(offTop, offBackPanel, monStand, monBody, monScreen, iceCup, iceLid, straw, stickyNote);
+    this.podiumGroup.add(officeDesk);
+    this.deskThemes.teachersOffice = officeDesk;
+
+    // ----- Theme 3: Principal's Office Mahogany Gongfu Tea Table -----
+    const principalDesk = new THREE.Group();
+    const mahoDark = new THREE.MeshStandardMaterial({ color: 0x3b150c, roughness: 0.32 });
+    const mahoTopMat = new THREE.MeshStandardMaterial({ color: 0x5c2112, roughness: 0.26 });
+    const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.78, roughness: 0.22 });
+    const pBase = new THREE.Mesh(new THREE.BoxGeometry(2.72, 1.04, 1.2), mahoDark);
+    pBase.position.y = 0.52;
+    pBase.castShadow = true;
+    const pTop = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.16, 1.44), mahoTopMat);
+    pTop.position.y = 1.09;
+    pTop.castShadow = true;
+    const pTrimFront = new THREE.Mesh(new THREE.BoxGeometry(3.08, 0.05, 0.05), goldTrimMat);
+    pTrimFront.position.set(0, 1.14, -0.72);
+    const pTrimBack = pTrimFront.clone();
+    pTrimBack.position.z = 0.72;
+    // Bamboo Gongfu Tea Tray + Purple-Clay Teapot + 2 Tiny Teacups (front-right corner)
+    const teaTray = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.46), new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.5 }));
+    teaTray.position.set(-1.16, 1.195, -0.36);
+    const clayMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.4 });
+    const potBody = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), clayMat);
+    potBody.scale.set(1.1, 0.85, 1.1);
+    potBody.position.set(-1.22, 1.29, -0.34);
+    const potKnob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), clayMat);
+    potKnob.position.set(-1.22, 1.4, -0.34);
+    const potSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.032, 0.14, 8), clayMat);
+    potSpout.rotation.z = -1.05;
+    potSpout.position.set(-1.08, 1.31, -0.34);
+    const cupMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.25 });
+    const cup1 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.032, 0.06, 10), cupMat);
+    cup1.position.set(-1.0, 1.25, -0.46);
+    const cup2 = cup1.clone();
+    cup2.position.set(-0.92, 1.25, -0.32);
+    // Gold Nameplate
+    const nameplate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.09), goldTrimMat);
+    nameplate.position.set(1.16, 1.22, 0.5);
+    principalDesk.add(pBase, pTop, pTrimFront, pTrimBack, teaTray, potBody, potKnob, potSpout, cup1, cup2, nameplate);
+    this.podiumGroup.add(principalDesk);
+    this.deskThemes.principalOffice = principalDesk;
+
+    // ----- Theme 4: School Gate Handheld Duty Clipboard (attached to deskSurfaceGroup, NO ground table!) -----
+    const clipboardGroup = new THREE.Group();
+    const boardMat = new THREE.MeshStandardMaterial({ color: 0x9a6434, roughness: 0.65 });
+    const boardRimMat = new THREE.MeshStandardMaterial({ color: 0x6b3e18, roughness: 0.6 });
+    const clipMetalMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.85, roughness: 0.2 });
+    const cbBoard = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.06, 1.54), boardMat);
+    cbBoard.position.set(0, -0.032, 0.04);
+    cbBoard.castShadow = true;
+    cbBoard.receiveShadow = true;
+    const cbRim = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.04, 1.6), boardRimMat);
+    cbRim.position.set(0, -0.04, 0.04);
+    const cbPaper = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.04, 1.34),
+      new THREE.MeshStandardMaterial({ map: this._createClipboardPaperTexture(), roughness: 0.85 })
+    );
+    cbPaper.rotation.set(-Math.PI / 2, 0, Math.PI);
+    cbPaper.position.set(0, 0.002, 0.04);
+    cbPaper.receiveShadow = true;
+    // Metallic top spring clip
+    const clipBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.16), clipMetalMat);
+    clipBase.position.set(0, 0.035, 0.69);
+    const clipArch = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 8, 16, Math.PI), clipMetalMat);
+    clipArch.rotation.x = Math.PI / 2;
+    clipArch.position.set(0, 0.055, 0.72);
+    // Cute teacher hands + sleeves gripping both lower sides so it reads unmistakably as HANDHELD!
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffd1b3, roughness: 0.65 });
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.75 });
+    const jacketMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.75 });
+    for (const side of [-1, 1]) {
+      const hand = new THREE.Group();
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.12, 4, 8), skinMat);
+      thumb.rotation.x = Math.PI / 2;
+      thumb.rotation.z = side * 0.25;
+      thumb.position.set(side * 1.04, 0.04, -0.34);
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.28), skinMat);
+      palm.position.set(side * 1.18, -0.03, -0.36);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.16, 10), cuffMat);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.set(side * 1.22, -0.06, -0.58);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.115, 0.36, 10), jacketMat);
+      sleeve.rotation.x = Math.PI / 2;
+      sleeve.position.set(side * 1.24, -0.08, -0.82);
+      hand.add(thumb, palm, cuff, sleeve);
+      clipboardGroup.add(hand);
+    }
+    // Red duty whistle clipped near top-right corner
+    const whistle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3 }));
+    whistle.rotation.z = Math.PI / 2;
+    whistle.position.set(-0.92, 0.05, 0.56);
+    clipboardGroup.add(cbBoard, cbRim, cbPaper, clipBase, clipArch, whistle);
+    this.deskSurfaceGroup.add(clipboardGroup);
+    this.deskThemes.schoolGate = clipboardGroup;
+
+    // Interactive 3D Stamp Discs (live inside deskSurfaceGroup so they tilt with the clipboard!)
     const discConfigs = [
       { action: 'accept', label: '答應', x: 0.42, bg: '#1f9d55', rim: '#115e32' },
       { action: 'refuse', label: '拒絕', x: -0.42, bg: '#d92b2b', rim: '#7a1212' }
@@ -475,29 +705,81 @@ export class ClassroomScene {
           new THREE.MeshStandardMaterial({ color: d.rim })
         ]
       );
-      disc.position.set(d.x, 1.21, 0.06);
+      disc.position.set(d.x, 0.04, 0);
       disc.rotation.y = -Math.PI / 2;
       disc.castShadow = true;
       disc.userData.deskAction = d.action;
-      disc.userData.baseY = 1.21;
-      this.podiumGroup.add(disc);
+      disc.userData.baseY = 0.04;
+      this.deskSurfaceGroup.add(disc);
       this.deskDiscs.push(disc);
     });
 
+    // Scene-specific Desk Slammer Tools (Pointer / Red Grading Pen / Traffic Baton / Gold Fountain Pen)
     this.deskPointer = new THREE.Group();
+    this.deskToolMeshes = {};
+
+    // 1) Classroom: Wooden Pointer
+    const tClassroom = new THREE.Group();
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.032, 0.92, 8), new THREE.MeshStandardMaterial({ color: 0xd9a05b }));
     stick.rotation.z = Math.PI / 2;
     stick.position.x = 0.34;
     const tip = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), new THREE.MeshStandardMaterial({ color: 0xd92b2b }));
     tip.position.x = 0.8;
-    this.deskPointer.add(stick, tip);
-    this.deskPointer.position.set(-1.22, 1.33, -0.22);
+    tClassroom.add(stick, tip);
+    this.deskPointer.add(tClassroom);
+    this.deskToolMeshes.classroom = tClassroom;
+
+    // 2) Teachers' Office: Red Grading Pen
+    const tOffice = new THREE.Group();
+    const penBody = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.72, 10), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 }));
+    penBody.rotation.z = Math.PI / 2;
+    penBody.position.x = 0.34;
+    const penCone = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.14, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    penCone.rotation.z = -Math.PI / 2;
+    penCone.position.x = 0.76;
+    const penClip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.014, 0.02), clipMetalMat);
+    penClip.position.set(0.18, 0.038, 0);
+    tOffice.add(penBody, penCone, penClip);
+    this.deskPointer.add(tOffice);
+    this.deskToolMeshes.teachersOffice = tOffice;
+
+    // 3) School Gate: Glowing Traffic Baton
+    const tGate = new THREE.Group();
+    const bHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.26, 10), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    bHandle.rotation.z = Math.PI / 2;
+    bHandle.position.x = 0.06;
+    const bTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.034, 0.034, 0.62, 10),
+      new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2a1f, emissiveIntensity: 0.75, roughness: 0.2 })
+    );
+    bTube.rotation.z = Math.PI / 2;
+    bTube.position.x = 0.5;
+    tGate.add(bHandle, bTube);
+    this.deskPointer.add(tGate);
+    this.deskToolMeshes.schoolGate = tGate;
+
+    // 4) Principal's Office: Gold Executive Fountain Pen
+    const tPrincipal = new THREE.Group();
+    const gBody = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.74, 10), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.2, metalness: 0.4 }));
+    gBody.rotation.z = Math.PI / 2;
+    gBody.position.x = 0.34;
+    const gRing = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.08, 10), goldTrimMat);
+    gRing.rotation.z = Math.PI / 2;
+    gRing.position.x = 0.42;
+    const gNib = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.14, 8), goldTrimMat);
+    gNib.rotation.z = -Math.PI / 2;
+    gNib.position.x = 0.77;
+    tPrincipal.add(gBody, gRing, gNib);
+    this.deskPointer.add(tPrincipal);
+    this.deskToolMeshes.principalOffice = tPrincipal;
+
+    this.deskPointer.position.set(-1.22, 0.16, -0.28);
     this.deskPointer.rotation.z = 0.22;
     this.deskPointer.rotation.y = -0.35;
-    this.podiumGroup.add(this.deskPointer);
+    this.deskSurfaceGroup.add(this.deskPointer);
 
     this.paperStackGroup = new THREE.Group();
-    this.podiumGroup.add(this.paperStackGroup);
+    this.deskSurfaceGroup.add(this.paperStackGroup);
     parentGroup.add(this.podiumGroup);
   }
 
@@ -954,8 +1236,8 @@ export class ClassroomScene {
     const idx = this.paperStacks.length;
     const stack = new THREE.Group();
     const side = idx % 2 === 0 ? 1.0 : -1.0;
-    const zOff = 0.28 + ((idx % 3) - 1) * 0.08;
-    const baseY = 1.18 + Math.floor(idx / 2) * 0.27;
+    const zOff = 0.22 + ((idx % 3) - 1) * 0.08;
+    const baseY = 0.01 + Math.floor(idx / 2) * 0.27;
 
     const folderColors = [0xfef9e7, 0xffd166, 0xfff1e6, 0x90dbf4, 0xffadad];
     const layers = 4;
@@ -1090,12 +1372,12 @@ export class ClassroomScene {
       this.deskPointer.userData.slamTimer = Math.max(0, this.deskPointer.userData.slamTimer - dt);
       const t = 1 - this.deskPointer.userData.slamTimer / 0.28;
       this.deskPointer.position.x = THREE.MathUtils.lerp(this.deskPointer.position.x, this.deskPointer.userData.slamTargetX ?? -1.22, 0.38);
-      this.deskPointer.position.z = THREE.MathUtils.lerp(this.deskPointer.position.z, 0.06, 0.35);
+      this.deskPointer.position.z = THREE.MathUtils.lerp(this.deskPointer.position.z, 0, 0.35);
       this.deskPointer.rotation.z = 0.22 - Math.sin(t * Math.PI) * 0.65;
       this.deskPointer.rotation.y = THREE.MathUtils.lerp(this.deskPointer.rotation.y, 0, 0.35);
     } else if (this.deskPointer) {
       this.deskPointer.position.x = THREE.MathUtils.lerp(this.deskPointer.position.x, -1.22, 0.12);
-      this.deskPointer.position.z = THREE.MathUtils.lerp(this.deskPointer.position.z, -0.22, 0.12);
+      this.deskPointer.position.z = THREE.MathUtils.lerp(this.deskPointer.position.z, -0.28, 0.12);
       this.deskPointer.rotation.z = 0.22 + Math.sin(time * 3.0) * 0.03;
       this.deskPointer.rotation.y = THREE.MathUtils.lerp(this.deskPointer.rotation.y, -0.35, 0.12);
     }

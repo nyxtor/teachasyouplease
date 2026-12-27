@@ -74,7 +74,10 @@ export class CombatSystem {
       this.weaponPickup = null;
     }
     const cfg = ARENA_HIDDEN_WEAPONS[this.classroom.currentArena];
-    if (!cfg || cfg.weaponId === this.weaponId) return;
+    if (!cfg) return;
+    const curTier = WEAPONS[this.weaponId]?.tier ?? 0;
+    const nextTier = WEAPONS[cfg.weaponId]?.tier ?? 0;
+    if (nextTier <= curTier) return;
 
     const group = new THREE.Group();
     const [wx, , wz] = cfg.pos;
@@ -949,7 +952,7 @@ export class CombatSystem {
       this.classroom.spawnParticles(this.player.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xfbbf24, 24, 7.5);
       this.cb.spawnFloat(
         this.player.mesh.position.clone().add(new THREE.Vector3(0, 2.35, 0)),
-        `✨ 取得【${wData.name}】！`,
+        `✨ Lv.${wData.tier}【${wData.name}】攻 ${wData.damage}！`,
         'crit'
       );
       if (this.cb.onWeaponPickup) this.cb.onWeaponPickup(pickedId);
