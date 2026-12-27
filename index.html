@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>隨心所欲的教師 — Teach As You Please</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 過勞紅暈與連擊特效層 -->
+    <div id="blood-vignette"></div>
+    <div id="flash-overlay"></div>
+    <div id="floating-texts"></div>
+
+    <!-- 頂部常駐 HUD -->
+    <div id="top-hud" class="hidden">
+      <div class="hud-left">
+        <div class="stage-badge" id="stage-badge">第 1 位訪客</div>
+        <div class="weapon-badge hidden" id="weapon-badge">道具｜木頭教鞭</div>
+      </div>
+      <div class="hud-center">
+        <div class="bp-panel dual-gauge-panel">
+          <div class="gauge-item">
+            <div class="bp-label">
+              <span>🔥 教師血壓</span>
+              <span id="bp-value">0%</span>
+            </div>
+            <div class="bp-bar-bg">
+              <div class="bp-bar-fill" id="bp-bar-fill"></div>
+            </div>
+          </div>
+          <div class="gauge-item">
+            <div class="bp-label">
+              <span id="anger-stage-label">💢 平靜校園</span>
+              <span id="anger-value">0%</span>
+            </div>
+            <div class="bp-bar-bg">
+              <div class="anger-bar-fill" id="anger-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="hud-right">
+        <button id="btn-sound" class="icon-btn" title="音效開關">🔊 音效</button>
+        <button id="btn-help" class="icon-btn" title="操作說明">❓ 說明</button>
+      </div>
+    </div>
+
+    <!-- 標題畫面（刻意隱藏驚喜，像普通校園日常模擬器！） -->
+    <div id="title-screen" class="screen-overlay">
+      <div class="title-card">
+        <div class="title-ribbon">校園日常模擬器</div>
+        <h1 class="game-title">隨心所欲的教師</h1>
+        <p class="game-subtitle">TEACH AS YOU PLEASE</p>
+        <p class="title-desc">
+          學生、同事、家長、主任輪番來到講台前提出各種請求。<br />
+          身為專業教師，請傾聽他們的心聲，<br />
+          自由決定要<strong>「答應」</strong>還是<strong>「拒絕」</strong>吧！
+        </p>
+        <div class="title-controls-grid" style="grid-template-columns: 1fr;">
+          <div><kbd>1</kbd> 答應 ｜ <kbd>2</kbd> 拒絕 ｜ <kbd>Tab</kbd> 查看備註 ｜ <kbd>Space</kbd> 開始／繼續</div>
+        </div>
+        <div class="title-actions">
+          <button id="btn-start" class="btn-primary-big">🔔 開始上課</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 桌前拍板模式 UI -->
+    <div id="desk-ui" class="hidden">
+      <div class="dialogue-box">
+        <div class="speaker-header">
+          <span class="speaker-role" id="speaker-role">學生</span>
+          <span class="speaker-name" id="speaker-name">阿豪</span>
+          <button id="btn-dossier" class="dossier-btn">📋 備註 <kbd>Tab</kbd></button>
+        </div>
+        <div class="dialogue-text" id="dialogue-text"></div>
+      </div>
+
+      <div class="desk-stamp-bar" id="desk-stamp-bar">
+        <button id="btn-accept" class="stamp-btn stamp-accept">
+          <span class="stamp-key">1</span>
+          <span class="stamp-title">答應</span>
+          <span class="stamp-sub">好的收到</span>
+        </button>
+        <button id="btn-refuse" class="stamp-btn stamp-refuse">
+          <span class="stamp-key">2</span>
+          <span class="stamp-title">拒絕</span>
+          <span class="stamp-sub">恕難從命</span>
+        </button>
+      </div>
+
+      <!-- 訪客回應後按空白鍵／按鈕繼續 -->
+      <div class="desk-stamp-bar hidden" id="reply-continue-bar">
+        <button id="btn-reply-continue" class="stamp-btn stamp-flip" style="max-width: 380px;">
+          <span class="stamp-key">Space</span>
+          <span class="stamp-title">繼續 →</span>
+          <span class="stamp-sub" id="reply-continue-sub">按空白鍵或點擊繼續</span>
+        </button>
+      </div>
+
+      <!-- 校園突發事件開戰鈕 -->
+      <div class="desk-stamp-bar hidden" id="story-engage-bar">
+        <button id="btn-story-fight" class="stamp-btn stamp-refuse" style="max-width: 380px;">
+          <span class="stamp-key">Space</span>
+          <span class="stamp-title">迎戰！</span>
+          <span class="stamp-sub" id="story-fight-sub">按空白鍵開始</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 內幕備註彈窗 -->
+    <div id="dossier-modal" class="modal-backdrop hidden">
+      <div class="clipboard-card">
+        <div class="clipboard-clip"></div>
+        <h3>📋 教師備忘錄</h3>
+        <div class="dossier-content" id="dossier-content"></div>
+        <button id="btn-close-dossier" class="btn-secondary">收起</button>
+      </div>
+    </div>
+
+    <!-- 漫畫過場切入（開打／過勞暴走／覺醒） -->
+    <div id="cutin-banner" class="hidden">
+      <div class="cutin-strip">
+        <div class="cutin-sub" id="cutin-sub">理智斷線！！</div>
+        <div class="cutin-main" id="cutin-main">物理溝通開始！！</div>
+      </div>
+    </div>
+
+    <!-- 戰鬥模式 HUD -->
+    <div id="combat-hud" class="hidden">
+      <!-- 敵人 / Boss 血條 -->
+      <div class="boss-bar-wrap" id="boss-bar-wrap">
+        <div class="boss-name-row">
+          <span id="boss-name">目標名稱</span>
+          <span id="boss-status-tag" class="boss-tag">開戰中</span>
+        </div>
+        <div class="boss-hp-bg">
+          <div class="boss-hp-fill" id="boss-hp-fill"></div>
+        </div>
+        <div class="enemy-count-row" id="enemy-count-row">剩餘對手：1</div>
+      </div>
+
+      <!-- 連擊數 -->
+      <div class="combo-box hidden" id="combo-box">
+        <div class="combo-num" id="combo-num">0</div>
+        <div class="combo-label">COMBO！</div>
+      </div>
+
+      <!-- 玩家狀態 -->
+      <div class="player-status-bar">
+        <div class="player-hp-wrap">
+          <div class="bar-caption">
+            <span>🧑‍🏫 教師體力</span>
+            <span id="player-hp-text">100 / 100</span>
+          </div>
+          <div class="player-hp-bg">
+            <div class="player-hp-fill" id="player-hp-fill"></div>
+          </div>
+        </div>
+        <div class="player-skills-row">
+          <div class="skill-pill" id="pill-attack">
+            <kbd>Space / 左鍵</kbd> 教鞭連擊＆彈反
+          </div>
+          <div class="skill-pill" id="pill-dodge">
+            <kbd>Q</kbd> 閃避 <span id="cd-dodge">就緒</span>
+          </div>
+          <div class="skill-pill" id="pill-throw">
+            <kbd>E</kbd> 丟粉筆板擦 <span id="cd-throw">就緒</span>
+          </div>
+          <div class="skill-pill rage-pill hidden" id="pill-overdrive">
+            🔥 過勞暴走（攻+35%）
+          </div>
+        </div>
+      </div>
+
+      <!-- 精簡操作提示 -->
+      <div class="combat-hint-toast" id="combat-hint-toast">
+        WASD 移動｜拖曳轉視角｜Space 攻擊＆彈反｜Q 閃避｜E 丟道具
+      </div>
+
+      <!-- 手機觸控區 -->
+      <div id="mobile-controls">
+        <div id="joystick-zone">
+          <div id="joystick-base">
+            <div id="joystick-knob"></div>
+          </div>
+        </div>
+        <div class="mobile-action-pad">
+          <button id="m-btn-lock" class="m-btn m-lock">🎯<br />對準</button>
+          <button id="m-btn-throw" class="m-btn m-throw">🖍️<br /><span id="m-cd-throw">丟道具</span></button>
+          <button id="m-btn-dodge" class="m-btn m-dodge">💨<br /><span id="m-cd-dodge">閃避</span></button>
+          <button id="m-btn-attack" class="m-btn m-attack">⚔️ 揮教鞭＆彈反</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 戰敗重試畫面 -->
+    <div id="defeat-modal" class="modal-backdrop hidden">
+      <div class="defeat-card">
+        <div class="defeat-stamp">教育失敗（暫時）</div>
+        <h2>😵 老師體力透支倒下了！</h2>
+        <p id="defeat-quote">請填寫檢討報告三千字，並於明日早自習前繳交。</p>
+        <div class="defeat-tip-box">
+          💡 <strong>反敗為勝秘訣：</strong><br />
+          善用 <strong>「閃避（Q／藍鍵）」</strong> 躲開紅圈與圍攻（極限閃避可回血＋強化下擊）；<br />
+          看到敵人丟出考卷、截圖、獎盃或紅印時，看準時機揮教鞭即可 <strong>「彈反」</strong> 砸回對方臉上！
+        </div>
+        <div class="defeat-actions">
+          <button id="btn-retry-fight" class="btn-primary-big">🔥 再戰！（Space）</button>
+          <button id="btn-retry-desk" class="btn-secondary">回到講台</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 校園快報結算彈窗（致敬原作號外報紙） -->
+    <div id="newspaper-modal" class="modal-backdrop hidden">
+      <div class="newspaper-sheet">
+        <div class="news-masthead">
+          <span>校 園 快 報</span>
+          <span class="news-extra">號外</span>
+          <span id="news-issue">第 1 號</span>
+        </div>
+        <div class="news-stamp" id="news-stamp">物理說服成功</div>
+        <h2 class="news-headline" id="news-headline">快報標題</h2>
+        <p class="news-body" id="news-body">報導內文</p>
+
+        <div class="news-poll">
+          <div class="poll-title">📊 全校教師對此案件的選擇分布</div>
+          <div class="poll-bar">
+            <div class="poll-refuse" id="poll-refuse" style="width: 82%">拒絕 82%</div>
+            <div class="poll-accept" id="poll-accept" style="width: 18%">答應 18%</div>
+          </div>
+        </div>
+
+        <div class="news-stats-grid hidden" id="news-stats-grid">
+          <div><span>公物損毀</span><strong id="stat-props">0 件</strong></div>
+          <div><span>最大連擊</span><strong id="stat-combo">0</strong></div>
+          <div><span>成功彈反</span><strong id="stat-parry">0 次</strong></div>
+          <div><span>目前血壓</span><strong id="stat-bp">0%</strong></div>
+        </div>
+
+        <button id="btn-next-stage" class="btn-primary-big">下一位訪客 →</button>
+      </div>
+    </div>
+
+    <!-- 通關結局畫面 -->
+    <div id="ending-screen" class="screen-overlay hidden">
+      <div class="ending-card">
+        <div class="title-ribbon">學期圓滿結束！</div>
+        <div class="ending-rank-label">你的教師傳奇稱號</div>
+        <h1 class="ending-title" id="ending-title">物理教育大宗師</h1>
+        <p class="ending-desc" id="ending-desc"></p>
+
+        <div class="ending-stats" id="ending-stats"></div>
+
+        <div class="ending-actions">
+          <button id="btn-play-again" class="btn-primary-big">🔄 重新開學（再來一輪）</button>
+          <button id="btn-back-title" class="btn-secondary">回到標題畫面</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 操作說明彈窗 -->
+    <div id="help-modal" class="modal-backdrop hidden">
+      <div class="clipboard-card">
+        <div class="clipboard-clip"></div>
+        <h3>🎮 操作與必勝秘訣</h3>
+        <ul class="help-list" id="help-list">
+          <li><strong>桌面操作：</strong>點擊 3D 圓盤或按 <kbd>1</kbd> 答應、<kbd>2</kbd> 拒絕、<kbd>Tab</kbd> 看備註。</li>
+          <li><strong>快速前進：</strong>按 <kbd>Space</kbd> 可直接開始上課或進入下一位。</li>
+          <li class="combat-help-item hidden"><strong>移動與視角：</strong><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移動，滑鼠拖曳或 <kbd>←</kbd><kbd>→</kbd> 轉視角。</li>
+          <li class="combat-help-item hidden"><strong>攻擊與彈反：</strong><kbd>Space</kbd> 或左鍵揮教鞭，可將飛來的物品直接彈反回去。</li>
+          <li class="combat-help-item hidden"><strong>閃避與道具：</strong><kbd>Q</kbd> 翻滾閃避，<kbd>E</kbd> 丟粉筆／板擦。</li>
+        </ul>
+        <button id="btn-close-help" class="btn-secondary">知道了！繼續教書</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
